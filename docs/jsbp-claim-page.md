@@ -156,3 +156,7 @@ cp ~/UKPL/javascriptUKPL/build/TheJavaScriptBlueprint.epub storage/books/jsbp/
 - Bad link (`zzz`), unknown 64-character token, expired link, used-up link (10): all turned away to /books with a message.
 - Same order number, **different email** → "already been used".
 - Same order number, **same email**: within 2 minutes = double-click (no second email); later = **email sent again** with the same links (a buyer who lost it); expired = "contact us". Tested: second email arrived.
+
+**Step 9a: live table** (27/12): `docs/sql/2026_12_27_create_book_claims_table.sql` pasted into cPanel → phpMyAdmin → live database → SQL → Go. It creates `book_claims` exactly as the migration does and records the migration in `dgz_migrations`. Safe to run twice: tested twice on a throwaway database. (My first version added the migration row twice, because `MAX()` always returns a row even when `WHERE` filters everything out; fixed by selecting from a sub-query.) Result: live table created.
+
+**Step 9b: FileZilla** (27/12): new folders `assets/images/books`, `storage/books/jsbp`. Upload the 13 new files (model, migration, 3 services, controller, 3 views, email view, cover, PDF, EPUB), then **`routes/web.php` last**. Not needed on the server: `docs/`, `.gitignore`.
