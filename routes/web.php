@@ -22,6 +22,8 @@ $router->post('/voicewren/inquiry',  'HomeController@voicewrenInquiry');
 // Books: Nolimit Media Press titles (list + one page per book)
 $router->get('/books',         'BooksController@index')->name('books');
 $router->get('/books/{book}',  'BooksController@show');
+$router->get('/books/{book}/claim',   'BooksController@claimForm');
+$router->post('/books/{book}/claim',  'BooksController@claim');
 
 $router->get("/portfolio",                "PortfolioController@portfolio");
 $router->get('/search',                   'SearchController@search');

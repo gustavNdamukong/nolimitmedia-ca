@@ -5,6 +5,7 @@
   use Dorguzen\Core\DGZ_View;
   use Dorguzen\Core\DGZ_Controller;
   use Dorguzen\Services\BookCatalogue;
+  use Dorguzen\Services\BookClaimService;
 
   class BooksController extends DGZ_Controller
   {
@@ -50,5 +51,73 @@
         $this->setLayoutView($this->config->getConfig()['defaultLayout']);
         $this->setPageTitle($book['title']);
         $view->show(['slug' => $slug, 'book' => $book]);
+      }
+
+      /**
+       * /books/{book}/claim: the form for the free digital edition.
+       * Picks a random page and remembers it in the session, so the answer
+       * is checked against the question this visitor was actually shown.
+       */
+      public function claimForm($slug = ''): void
+      {
+          $slug = (string) $slug;
+          $book = BookCatalogue::find($slug);
+
+          if ($book === null) {
+              header('Location: ' . $this->config->getFileRootPath() . 'books');
+              exit;
+          }
+
+          $questions = $book['questions'];          // e.g. JsbpQuestions::class
+          $page      = $questions::randomPage();
+          $signature = container(BookClaimService::class)->signQuestion($slug, $page);
+
+          $view = DGZ_View::getView('bookClaim', $this, 'html');
+          $this->setLayoutDirectory($this->config->getConfig()['layoutDirectory']);
+          $this->setLayoutView($this->config->getConfig()['defaultLayout']);
+          $this->setPageTitle('Free digital edition: ' . $book['title']);
+          $view->show(['slug' => $slug, 'book' => $book, 'page' => $page, 'signature' => $signature]);
+      }
+
+
+      /**
+       * POST /books/{book}/claim: receives the form and asks BookClaimService to check it.
+       */
+      public function claim($slug = ''): void
+      {
+          $slug = (string) $slug;
+          $book = BookCatalogue::find($slug);
+
+          if ($book === null) {
+              header('Location: ' . $this->config->getFileRootPath() . 'books');
+              exit;
+          }
+
+          $service = container(BookClaimService::class);
+
+          // The page we asked about, accepted only if its signature is genuine
+          $page = $service->verifiedPage($slug, (int) ($_POST['page'] ?? 0), (string) ($_POST['signature'] ?? ''));
+
+          $email = $_POST['email'] ?? '';
+          $order = $_POST['order'] ?? '';
+
+          $result  = $service->claim($slug, $book, $page, $_POST['answer'] ?? '',
+                                     $order, $email, $_SERVER['REMOTE_ADDR'] ?? '');
+
+          if (!$result['ok']) {
+              // Keep what they typed (not the answer), show the reason, back to the form
+              $_SESSION['bookClaimOld'][$slug] = ['email' => $email, 'order' => $order];
+              $this->addErrors($result['error'], 'Not yet');
+              $this->redirect('books', $slug . '/claim');
+          }
+
+          // Step 6 will email the download links here.
+
+          $this->addSuccess(
+              'We have sent the download links to ' . htmlspecialchars($result['email']) .
+              '. They work for ' . BookClaimService::LINK_DAYS . ' days. If you cannot see the email, check your spam folder.',
+              'Check your email'
+          );
+          $this->redirect('books', $slug);
       }
   }

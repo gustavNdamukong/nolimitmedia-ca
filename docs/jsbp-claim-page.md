@@ -48,7 +48,7 @@ Nolimit Media will publish more books, so the section is built for many:
 2. ✅ Migration: the `book_claims` table (redone for multiple books)
 3. ✅ Questions file
 4. ✅ Routes, controller and views: `/books` and `/books/{book}`
-5. ⬜ Claim handler (validate, save, rate limit)
+5. ✅ Claim form and handler (validate, save, limits)
 6. ⬜ Email with the download links
 7. ⬜ Download handler, with the files in a private folder
 8. ⬜ Test everything on local MAMP (right answer, wrong answer, duplicate order, expired link)
@@ -67,6 +67,8 @@ Nolimit Media will publish more books, so the section is built for many:
 | `views/books.php` | new | 4 |
 | `views/book.php` | new | 4 |
 | `assets/images/books/jsbp-cover.jpg` | new (new folder `assets/images/books/`) | 4 |
+| `views/bookClaim.php` | new | 5 |
+| `src/services/BookClaimService.php` | new | 5 |
 
 **Server jobs at go-live (not files):**
 1. Create the `book_claims` table on the live database (the live site has no terminal, so this is likely to be via phpMyAdmin; to be confirmed at step 9).
@@ -118,3 +120,12 @@ Tested with dummy rows (then deleted): same order number for two books accepted;
 - ⚠️ **Dorguzen quirk:** route placeholders only reach **untyped** controller parameters (`DGZ_Router` skips builtin-typed ones like `string $slug`, which silently get their default). Hence `show($slug = '')` + `$slug = (string) $slug;`. Logged as a framework to-do.
 - Checked: `/books` 200, `/books/jsbp` 200, `/books/xyz` → 302 to `/books`.
 - **On launch day:** paste the Amazon link into `amazonUrl` in `BookCatalogue.php` and upload that file.
+
+**Step 5: claim form and handler** (27/12)
+- Routes: `GET /books/{book}/claim` → `BooksController@claimForm`, `POST /books/{book}/claim` → `BooksController@claim` (then `rm storage/cache/routes.php`).
+- `views/bookClaim.php`: question ("first three words on page N"), order number (browser pattern check), email; refills order and email after a failed try; `noindex`.
+- `src/services/BookClaimService.php` checks in order: too many wrong answers (5 in 15 min, session) → order-number shape → email → answer → already claimed for this book → 3 claims per IP per day → save with a 64-character random token, link valid 7 days. Settings are constants at the top (`LINK_DAYS`, `MAX_DOWNLOADS`, …).
+- **Why the page is signed and not kept in the session:** the local browser sends every request twice (see memory "browser double requests"), so loading the form picked two pages and the answer was checked against the unseen one. Now the page travels in a hidden field with an HMAC signature (`signQuestion()` / `verifiedPage()`, secret in the session). Tamper-proof, and immune to double loads, two tabs and Back.
+- **A repeat of the same claim** (same book, order number and email) counts as success, not "already used" (double-click safe).
+- **Clocks:** PHP writes UTC (`book_claim_expires_at`, checked by PHP), MySQL writes local time (`created_at`). The per-IP check therefore uses MySQL's own `NOW() - INTERVAL 1 DAY`.
+- Tested: wrong answer → "Not yet…" with fields refilled; right answer → "Check your email", one row saved even though the browser posted twice.
