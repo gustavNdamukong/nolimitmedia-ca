@@ -27,3 +27,4 @@ assets/images/newsletters/*
 assets/images/blog/*
 assets/images/gallery/*/
 !assets/images/gallery/.gitkeep
+storage/books/

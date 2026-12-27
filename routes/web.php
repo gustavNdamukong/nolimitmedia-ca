@@ -24,6 +24,8 @@ $router->get('/books',         'BooksController@index')->name('books');
 $router->get('/books/{book}',  'BooksController@show');
 $router->get('/books/{book}/claim',   'BooksController@claimForm');
 $router->post('/books/{book}/claim',  'BooksController@claim');
+$router->get('/books/download/{token}/pdf',   'BooksController@downloadPdf');
+$router->get('/books/download/{token}/epub',  'BooksController@downloadEpub');
 
 $router->get("/portfolio",                "PortfolioController@portfolio");
 $router->get('/search',                   'SearchController@search');

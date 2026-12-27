@@ -6,6 +6,7 @@
   use Dorguzen\Core\DGZ_Controller;
   use Dorguzen\Services\BookCatalogue;
   use Dorguzen\Services\BookClaimService;
+  use Dorguzen\Core\DGZ_Messenger;
 
   class BooksController extends DGZ_Controller
   {
@@ -111,7 +112,33 @@
               $this->redirect('books', $slug . '/claim');
           }
 
-          // Step 6 will email the download links here.
+
+          // Email the download links (not again if this was a repeat of the same claim)
+          if (empty($result['repeat'])) {
+              $link = $this->config->getHomePage() . '/books/download/' . $result['token'];
+
+              $sent = (new DGZ_Messenger())->sendEmail(
+                  toEmail:  $result['email'],
+                  subject:  'Your digital edition of ' . $book['title'],
+                  data:     [
+                      'heading'      => 'Your free digital edition',
+                      'bookTitle'    => $book['title'],
+                      'pdfUrl'       => $link . '/pdf',
+                      'epubUrl'      => $link . '/epub',
+                      'days'         => BookClaimService::LINK_DAYS,
+                      'maxDownloads' => BookClaimService::MAX_DOWNLOADS,
+                  ],
+                  template: 'book-download-links',
+              );
+
+              if (!$sent) {
+                  $this->addErrors(
+                      'Your claim is saved, but we could not send the email just now. Please contact us and we will send your links by hand.',
+                      'Email problem'
+                  );
+                  $this->redirect('books', $slug);
+              }
+          }
 
           $this->addSuccess(
               'We have sent the download links to ' . htmlspecialchars($result['email']) .
@@ -119,5 +146,53 @@
               'Check your email'
           );
           $this->redirect('books', $slug);
+      }
+
+
+      /**
+       * /books/download/{token}/pdf and /epub: the links in the email.
+       */
+      public function downloadPdf($token = ''): void
+      {
+          $this->sendBookFile((string) $token, 'pdf');
+      }
+
+      public function downloadEpub($token = ''): void
+      {
+          $this->sendBookFile((string) $token, 'epub');
+      }
+
+      /**
+       * Checks the link and, if it is good, sends the file from the private folder.
+       */
+      private function sendBookFile(string $token, string $format): void
+      {
+          $result = container(BookClaimService::class)->useDownload($token);
+
+          if (!$result['ok']) {
+              $this->addErrors($result['error'], 'Download not available');
+              $this->redirect('books');
+          }
+
+          $book = BookCatalogue::find($result['book']);
+          $name = $book['files'][$format] ?? '';
+          $path = dirname(__DIR__, 2) . '/storage/books/' . $result['book'] . '/' . $name;
+
+          if ($name === '' || !is_file($path)) {
+              $this->addErrors('Sorry, that file is missing on our side. Please contact us.', 'Download not available');
+              $this->redirect('books');
+          }
+
+          // Throw away anything already waiting to be sent, so only the file goes out
+          while (ob_get_level() > 0) {
+              ob_end_clean();
+          }
+
+          header('Content-Type: ' . ($format === 'pdf' ? 'application/pdf' : 'application/epub+zip'));
+          header('Content-Disposition: attachment; filename="' . $name . '"');
+          header('Content-Length: ' . filesize($path));
+          header('X-Robots-Tag: noindex');
+          readfile($path);
+          exit;
       }
   }

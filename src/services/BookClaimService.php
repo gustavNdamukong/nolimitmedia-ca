@@ -53,13 +53,26 @@
 
           // 5. One claim per order number per book.
           $existing = $claims->query(
-              'SELECT book_claim_email, book_claim_token FROM book_claims WHERE book_claim_book = ? AND book_claim_order_number = ?',
+              'SELECT book_claim_email, book_claim_token, book_claim_expires_at FROM book_claims WHERE book_claim_book = ? AND book_claim_order_number = ?',
               [$slug, $order]
           );
-          // The same claim sent twice (a double-click, say): treat it as the success it was
+          
+          // The same buyer again (same book, order number and email)
           if (!empty($existing) && strcasecmp($existing[0]['book_claim_email'], $email) === 0) {
-              return ['ok' => true, 'token' => $existing[0]['book_claim_token'], 'email' => $email, 'repeat' => true];
+              $first = $existing[0];
+
+              if (strtotime($first['book_claim_expires_at']) < time()) {
+                  return $this->fail('Your download links for this order have expired. Please contact us and we will help.');
+              }
+
+              // Within 2 minutes it is a double-click: don't send a second email.
+              // Later than that, they have probably lost the email: send it again.
+              $secondsAgo = time() - strtotime($first['book_claim_expires_at']) + self::LINK_DAYS * 86400;
+
+              return ['ok' => true, 'token' => $first['book_claim_token'], 'email' => $email,
+                      'repeat' => $secondsAgo < 120];
           }
+
           if (!empty($existing)) {
               return $this->fail('This order number has already been used to claim this book. If you think that is a mistake, please contact us.');
           }
@@ -70,7 +83,7 @@
               'SELECT COUNT(*) AS n FROM book_claims WHERE book_claim_ip = ? AND created_at > NOW() - INTERVAL 1 DAY',
               [$ip]
           );
-          
+
           if (!empty($fromIp) && (int) $fromIp[0]['n'] >= self::MAX_CLAIMS_IP) {
               return $this->fail('Too many claims from your connection today. Please try again tomorrow.');
           }
@@ -93,6 +106,49 @@
           unset($_SESSION['bookClaimWrong']);      // a success clears the wrong-answer count
           return ['ok' => true, 'token' => $token, 'email' => $email];
       }
+
+
+      /**
+       * Checks a download link's token and, if it is still good, counts one download.
+       * Returns ['ok' => true, 'book' => 'jsbp'] or ['ok' => false, 'error' => 'message'].
+       */
+      public function useDownload(string $token): array
+      {
+          // A real token is exactly 64 characters, 0-9 and a-f. Anything else: stop here.
+          if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+              return $this->fail('That download link is not valid. Please use the link in your email.');
+          }
+
+          $claims = container(BookClaim::class);
+          $rows   = $claims->query(
+              'SELECT book_claim_id, book_claim_book, book_claim_expires_at, book_claim_downloads
+               FROM book_claims WHERE book_claim_token = ?',
+              [$token]
+          );
+
+          if (empty($rows)) {
+              return $this->fail('That download link is not valid. Please use the link in your email.');
+          }
+
+          $claim = $rows[0];
+
+          // book_claim_expires_at was written by PHP, so PHP's clock checks it
+          if (strtotime($claim['book_claim_expires_at']) < time()) {
+              return $this->fail('That download link has expired. Please contact us if you still need your copy.');
+          }
+
+          if ((int) $claim['book_claim_downloads'] >= self::MAX_DOWNLOADS) {
+              return $this->fail('That download link has been used the maximum number of times. Please contact us if you need help.');
+          }
+
+          $claims->query(
+              'UPDATE book_claims SET book_claim_downloads = book_claim_downloads + 1 WHERE book_claim_id = ?',
+              [$claim['book_claim_id']]
+          );
+
+          return ['ok' => true, 'book' => $claim['book_claim_book']];
+      }
+
 
       /**
        * A signature for the question shown on the form, made with a secret kept in the

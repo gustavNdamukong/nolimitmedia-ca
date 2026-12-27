@@ -49,9 +49,9 @@ Nolimit Media will publish more books, so the section is built for many:
 3. ✅ Questions file
 4. ✅ Routes, controller and views: `/books` and `/books/{book}`
 5. ✅ Claim form and handler (validate, save, limits)
-6. ⬜ Email with the download links
-7. ⬜ Download handler, with the files in a private folder
-8. ⬜ Test everything on local MAMP (right answer, wrong answer, duplicate order, expired link)
+6. ✅ Email with the download links
+7. ✅ Download handler, with the files in a private folder
+8. ✅ Test everything on local MAMP (right answer, wrong answer, duplicate order, expired link)
 9. ⬜ Go live: FTP the files, create the table on live, delete the route cache, upload the PDF and EPUB, test with a real order number
 
 ## Files to upload with FileZilla (kept up to date)
@@ -69,6 +69,9 @@ Nolimit Media will publish more books, so the section is built for many:
 | `assets/images/books/jsbp-cover.jpg` | new (new folder `assets/images/books/`) | 4 |
 | `views/bookClaim.php` | new | 5 |
 | `src/services/BookClaimService.php` | new | 5 |
+| `views/emails/book-download-links.php` | new | 6 |
+| `.gitignore` | changed (`storage/books/` added) | 7 (not needed on the server) |
+| `storage/books/jsbp/TheJavaScriptBlueprint.pdf` and `.epub` | new, **private folder**, not in git | 7 |
 
 **Server jobs at go-live (not files):**
 1. Create the `book_claims` table on the live database (the live site has no terminal, so this is likely to be via phpMyAdmin; to be confirmed at step 9).
@@ -129,3 +132,27 @@ Tested with dummy rows (then deleted): same order number for two books accepted;
 - **A repeat of the same claim** (same book, order number and email) counts as success, not "already used" (double-click safe).
 - **Clocks:** PHP writes UTC (`book_claim_expires_at`, checked by PHP), MySQL writes local time (`created_at`). The per-IP check therefore uses MySQL's own `NOW() - INTERVAL 1 DAY`.
 - Tested: wrong answer → "Not yet…" with fields refilled; right answer → "Check your email", one row saved even though the browser posted twice.
+
+**Step 6: the email** (27/12)
+- `views/emails/book-download-links.php`: PDF and EPUB buttons in the accent colour, a line on which file is for what, the limits (from `LINK_DAYS` / `MAX_DOWNLOADS`). Inline styles, because email programs ignore stylesheets.
+- `BooksController::claim()` sends it with `DGZ_Messenger::sendEmail(..., template: 'book-download-links')`, **not for a repeat claim**. Links: `getHomePage() . '/books/download/<token>/pdf'` (and `/epub`). `getHomePage()` gives localhost or nolimitmedia.ca by environment. If sending fails: the claim is kept and the visitor is asked to contact us.
+- Separate PDF and EPUB addresses because Dorguzen passes only the **first** `{placeholder}` to a method.
+- **Local email goes to Mailtrap** (`.env.local`: sandbox.smtp.mailtrap.io), not to real inboxes. Live uses mail.nolimitmedia.ca. Tested: email arrived in Mailtrap (order 222-2222222-2222222).
+
+**Step 7: downloads** (27/12)
+```
+mkdir -p storage/books/jsbp
+cp ~/UKPL/javascriptUKPL/build/TheJavaScriptBlueprint-print.pdf storage/books/jsbp/TheJavaScriptBlueprint.pdf
+cp ~/UKPL/javascriptUKPL/build/TheJavaScriptBlueprint.epub storage/books/jsbp/
+```
+- `storage/` is refused by `.htaccess` (`RewriteRule ^(storage|vendor)(/|$) - [F,L]`): a direct link gives 403. Only our code can send the files.
+- `.gitignore`: added `storage/books/`. ⚠️ The file had no final line break, so `echo >>` glued the text onto the last line (`!assets/images/gallery/.gitkeepstorage/books/`), which broke both rules. Fixed by hand into two lines. Lesson: check the last line before appending.
+- `BookClaimService::useDownload($token)`: token shape (64 × 0-9a-f) → exists → not expired (PHP clock) → under `MAX_DOWNLOADS` → count +1.
+- Routes: `/books/download/{token}/pdf` → `downloadPdf`, `/books/download/{token}/epub` → `downloadEpub` (then delete the route cache). Both call `sendBookFile()`: clears output buffers, sends `Content-Disposition: attachment`, `readfile()`, `exit` (so no layout is added to the file).
+
+**Step 8: tests on local** (27/12)
+- Wrong answer → "Not yet…", fields refilled. Right answer → "Check your email", one row (despite the browser's double post).
+- Email in Mailtrap with both buttons. PDF downloads and opens; EPUB downloads complete (7,679,704 bytes, valid `application/epub+zip`). Count goes up by 1.
+- Bad link (`zzz`), unknown 64-character token, expired link, used-up link (10): all turned away to /books with a message.
+- Same order number, **different email** → "already been used".
+- Same order number, **same email**: within 2 minutes = double-click (no second email); later = **email sent again** with the same links (a buyer who lost it); expired = "contact us". Tested: second email arrived.
