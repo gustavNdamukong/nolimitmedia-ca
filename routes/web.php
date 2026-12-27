@@ -19,6 +19,10 @@ $router->post('/coding-lessons/book',    'HomeController@codingLessonsBook');
 $router->get('/voicewren',           'HomeController@voicewren')->name('voicewren');
 $router->post('/voicewren/inquiry',  'HomeController@voicewrenInquiry');
 
+// Books: Nolimit Media Press titles (list + one page per book)
+$router->get('/books',         'BooksController@index')->name('books');
+$router->get('/books/{book}',  'BooksController@show');
+
 $router->get("/portfolio",                "PortfolioController@portfolio");
 $router->get('/search',                   'SearchController@search');
 
