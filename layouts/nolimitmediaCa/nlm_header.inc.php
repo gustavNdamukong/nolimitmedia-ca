@@ -36,6 +36,9 @@
                     <a href="<?= $this->config->getFileRootPath() ?>portfolio" class="nlm-dropdown-item">
                         <i class="fas fa-briefcase"></i> Portfolio
                     </a>
+                    <a href="<?= $this->config->getFileRootPath() ?>books" class="nlm-dropdown-item">
+                        <i class="fas fa-book"></i> Books
+                    </a>
                     <?php if (config('app.modules.blog') === 'on'): ?>
                     <a href="<?= $this->config->getFileRootPath() ?>blog" class="nlm-dropdown-item">
                         <i class="fas fa-pen-square"></i> Blog
@@ -111,6 +114,9 @@
         <div class="nlm-mobile-section-label">Content</div>
         <a href="<?= $this->config->getFileRootPath() ?>portfolio" class="nlm-mobile-link nlm-mobile-sub">
             <i class="fas fa-briefcase"></i> Portfolio
+        </a>
+        <a href="<?= $this->config->getFileRootPath() ?>books" class="nlm-mobile-link nlm-mobile-sub">
+            <i class="fas fa-book"></i> Books
         </a>
         <?php if (config('app.modules.blog') === 'on'): ?>
         <a href="<?= $this->config->getFileRootPath() ?>blog" class="nlm-mobile-link nlm-mobile-sub">

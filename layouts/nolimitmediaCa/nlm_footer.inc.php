@@ -47,6 +47,7 @@
                         <li><a href="<?= $this->config->getFileRootPath() ?>services">E-commerce Solutions</a></li>
                         <li><a href="<?= $this->config->getFileRootPath() ?>services">Mobile App Development</a></li>
                         <li><a href="<?= $this->config->getFileRootPath() ?>coding-lessons"><i class="fas fa-graduation-cap" style="font-size:.75rem; margin-right:.3rem; color:var(--nlm-blue);"></i> Coding Lessons</a></li>
+                        <li><a href="<?= $this->config->getFileRootPath() ?>books"><i class="fas fa-book" style="font-size:.75rem; margin-right:.3rem; color:var(--nlm-blue);"></i> Books</a></li>
                     </ul>
                 </div>
 
