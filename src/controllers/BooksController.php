@@ -113,11 +113,11 @@
           }
 
 
-          // Email the download links (not again if this was a repeat of the same claim)
-          if (empty($result['repeat'])) {
+          // Optional: also email the link to their download page (switched off for now, see EMAIL_LINKS)
+          if (BookClaimService::EMAIL_LINKS && empty($result['repeat'])) {
               $link = $this->config->getHomePage() . '/books/download/' . $result['token'];
 
-              $sent = (new DGZ_Messenger())->sendEmail(
+              (new DGZ_Messenger())->sendEmail(
                   toEmail:  $result['email'],
                   subject:  'Your digital edition of ' . $book['title'],
                   data:     [
@@ -130,27 +130,39 @@
                   ],
                   template: 'book-download-links',
               );
-
-              if (!$sent) {
-                  $this->addErrors(
-                      'Your claim is saved, but we could not send the email just now. Please contact us and we will send your links by hand.',
-                      'Email problem'
-                  );
-                  $this->redirect('books', $slug);
-              }
           }
 
-          $this->addSuccess(
-              'We have sent the download links to ' . htmlspecialchars($result['email']) .
-              '. They work for ' . BookClaimService::LINK_DAYS . ' days. If you cannot see the email, check your spam folder.',
-              'Check your email'
-          );
-          $this->redirect('books', $slug);
+          // Straight to their own download page
+          $this->redirect('books', 'download/' . $result['token']);
       }
 
 
       /**
-       * /books/download/{token}/pdf and /epub: the links in the email.
+       * /books/download/{token}: the buyer's own download page, with the PDF and EPUB buttons.
+       */
+      public function downloadPage($token = ''): void
+      {
+          $token = (string) $token;
+          $claim = container(BookClaimService::class)->checkDownload($token);
+
+          if (!$claim['ok']) {
+              $this->addErrors($claim['error'], 'Download not available');
+              $this->redirect('books');
+          }
+
+          $book = BookCatalogue::find($claim['book']);
+
+          $view = DGZ_View::getView('bookDownload', $this, 'html');
+          $this->setLayoutDirectory($this->config->getConfig()['layoutDirectory']);
+          $this->setLayoutView($this->config->getConfig()['defaultLayout']);
+          $this->setPageTitle('Download: ' . $book['title']);
+          $view->show(['slug' => $claim['book'], 'book' => $book, 'token' => $token,
+                       'expires' => $claim['expires'], 'left' => $claim['left']]);
+      }
+
+
+      /**
+       * /books/download/{token}/pdf and /epub: the buttons on the download page.
        */
       public function downloadPdf($token = ''): void
       {

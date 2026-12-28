@@ -69,12 +69,12 @@
                       <input type="email" id="email" name="email" class="form-control" required
                              value="<?= htmlspecialchars($old['email']) ?>">
                       <div class="form-text">
-                          We will send the download links here. We use it for nothing else.
+                          So we can help you if anything goes wrong. We use it for nothing else.
                       </div>
                   </div>
 
                   <button type="submit" class="nlm-btn nlm-btn-red" style="font-size:1.15rem; padding:.9rem 2.2rem;">
-                      Send me the download links
+                      Get my digital edition
                   </button>
               </form>
           </div>

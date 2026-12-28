@@ -17,6 +17,7 @@
       private const MAX_WRONG       = 5;    // wrong answers allowed...
       private const WRONG_MINUTES   = 15;   // ...in this many minutes, per visitor
       private const MAX_CLAIMS_IP   = 3;    // successful claims per internet address per day
+      public const EMAIL_LINKS      = false; // true = also email the download page (off: live email to outside addresses is unreliable, see docs)
 
       /**
        * Returns ['ok' => true, 'token' => '…', 'email' => '…'] when the claim is saved,
@@ -109,44 +110,59 @@
 
 
       /**
-       * Checks a download link's token and, if it is still good, counts one download.
-       * Returns ['ok' => true, 'book' => 'jsbp'] or ['ok' => false, 'error' => 'message'].
+       * Checks a download code without using it up.
+       * Returns ['ok' => true, 'id' => 5, 'book' => 'jsbp', 'expires' => '2027-01-04 10:00:00', 'left' => 9]
+       * or ['ok' => false, 'error' => 'message'].
        */
-      public function useDownload(string $token): array
+      public function checkDownload(string $token): array
       {
-          // A real token is exactly 64 characters, 0-9 and a-f. Anything else: stop here.
+          // A real code is exactly 64 characters, 0-9 and a-f. Anything else: stop here.
           if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
-              return $this->fail('That download link is not valid. Please use the link in your email.');
+              return $this->fail('That download link is not valid. Please fill in the form again to get your copy.');
           }
 
-          $claims = container(BookClaim::class);
-          $rows   = $claims->query(
+          $rows = container(BookClaim::class)->query(
               'SELECT book_claim_id, book_claim_book, book_claim_expires_at, book_claim_downloads
                FROM book_claims WHERE book_claim_token = ?',
               [$token]
           );
 
           if (empty($rows)) {
-              return $this->fail('That download link is not valid. Please use the link in your email.');
+              return $this->fail('That download link is not valid. Please fill in the form again to get your copy.');
           }
 
           $claim = $rows[0];
 
           // book_claim_expires_at was written by PHP, so PHP's clock checks it
           if (strtotime($claim['book_claim_expires_at']) < time()) {
-              return $this->fail('That download link has expired. Please contact us if you still need your copy.');
+              return $this->fail('Your download page has expired. Please contact us if you still need your copy.');
           }
 
-          if ((int) $claim['book_claim_downloads'] >= self::MAX_DOWNLOADS) {
-              return $this->fail('That download link has been used the maximum number of times. Please contact us if you need help.');
+          $left = self::MAX_DOWNLOADS - (int) $claim['book_claim_downloads'];
+          if ($left <= 0) {
+              return $this->fail('You have used all ' . self::MAX_DOWNLOADS . ' downloads. Please contact us if you need help.');
           }
 
-          $claims->query(
-              'UPDATE book_claims SET book_claim_downloads = book_claim_downloads + 1 WHERE book_claim_id = ?',
-              [$claim['book_claim_id']]
-          );
+          return ['ok' => true, 'id' => (int) $claim['book_claim_id'], 'book' => $claim['book_claim_book'],
+                  'expires' => $claim['book_claim_expires_at'], 'left' => $left];
+      }
 
-          return ['ok' => true, 'book' => $claim['book_claim_book']];
+
+      /**
+       * Checks a download code and, if it is still good, counts one download.
+       */
+      public function useDownload(string $token): array
+      {
+          $claim = $this->checkDownload($token);
+
+          if ($claim['ok']) {
+              container(BookClaim::class)->query(
+                  'UPDATE book_claims SET book_claim_downloads = book_claim_downloads + 1 WHERE book_claim_id = ?',
+                  [$claim['id']]
+              );
+          }
+
+          return $claim;
       }
 
 

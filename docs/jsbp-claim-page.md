@@ -160,3 +160,27 @@ cp ~/UKPL/javascriptUKPL/build/TheJavaScriptBlueprint.epub storage/books/jsbp/
 **Step 9a: live table** (27/12): `docs/sql/2026_12_27_create_book_claims_table.sql` pasted into cPanel → phpMyAdmin → live database → SQL → Go. It creates `book_claims` exactly as the migration does and records the migration in `dgz_migrations`. Safe to run twice: tested twice on a throwaway database. (My first version added the migration row twice, because `MAX()` always returns a row even when `WHERE` filters everything out; fixed by selecting from a sub-query.) Result: live table created.
 
 **Step 9b: FileZilla** (27/12): new folders `assets/images/books`, `storage/books/jsbp`. Upload the 13 new files (model, migration, 3 services, controller, 3 views, email view, cover, PDF, EPUB), then **`routes/web.php` last**. Not needed on the server: `docs/`, `.gitignore`.
+
+**Step 9c–9d: live, and the email investigation** (27/12)
+- Deleted `storage/cache/routes.php` on the server. Before that, `/books` worked only through Dorguzen's controller-name guessing, while `/books/jsbp` gave 404. After: all pages 200, and bad download links are turned away. `storage/` gives 403 on live too.
+- **Live claim emails to Yahoo never arrive** (two attempts, inbox and spam checked). Findings:
+  - cPanel **Track Delivery is useless on this GoDaddy plan**: it shows nothing, not even mail that was delivered.
+  - Live `.env`: one active `MAIL_HOST=mail.nolimitmedia.ca:465`. No mailer errors in the `logs` table. No bounce in noreply@.
+  - Roundcube noreply@ → Yahoo: arrives in the **inbox**. → Hotmail: does **not** arrive.
+  - Contact form → admin@ (and the forwarded copy → Yahoo): arrives.
+  - Claim to **admin@nolimitmedia.ca**: arrives. **So the site sends claim emails correctly; Yahoo silently drops this particular email** (content: download buttons, long token links), and Microsoft drops everything (no DKIM).
+- DNS (GoDaddy, ns69/ns70.domaincontrol.com): **no MX record** (it existed in June; inbound still works through the A-record fallback); SPF `v=spf1 include:secureserver.net -all` does **not** list the server IP 160.153.133.221; **no DKIM**; DMARC `p=none` with reports to admin@ (Yahoo reports arrive there).
+- Plan: (1) enable DKIM (GoDaddy hosting dashboard), restore MX, fix SPF; (2) re-test Yahoo and Hotmail; (3) if Yahoo still drops it: add a plain-text part and/or link to a download **page** on the site instead of straight to the files.
+- **Correction, later the same evening:** authentication is fine. Yahoo's headers on a Roundcube test show **DKIM pass** (`d=nolimitmedia.ca; s=secureserver2`, a CNAME to GoDaddy), **SPF pass** (mail leaves through GoDaddy's relay, which `include:secureserver.net` covers), **DMARC pass**. GoDaddy scans outgoing mail with Cloudmark (`X-CMAE-*` headers).
+- The claim email **forwarded from admin@ Roundcube to Yahoo arrives**, so the content isn't the cause.
+- Pattern: **only the website → an outside address fails** (Yahoo ×2, Hotmail). Website → admin@ works; Roundcube/forwarder → Yahoo works. Hotmail also misses the Roundcube test, a separate Microsoft issue.
+- The claim email's headers in admin@: received `from [160.153.133.221] (helo=nolimitmedia.ca) by sxb1plzcpnl505694.prod.sxb1.secureserver.net with esmtpsa (TLS1.3)`, authenticated, so the website reaches the real cPanel Exim. (The server's own hostname resolves to 92.205.168.204; the site and mail.nolimitmedia.ca are 160.153.133.221.) PHPMailer sends `Content-Type: text/html; charset=iso-8859-1` (the CharSet to-do).
+- Without the Exim log we can't see what happens after acceptance → ask GoDaddy support to look up the messages.
+
+**Launch workaround: a download page instead of the email** (28/12, Gustav's decision: option 3)
+- After a successful claim the buyer is redirected to **`/books/download/<code>`** (`BooksController@downloadPage`, view `views/bookDownload.php`, `noindex, nofollow`): PDF and EPUB buttons, "works until <date>", "N more downloads", a bookmark tip, and "lost it? fill in the form again with the same order number and email" (a repeat claim returns the same code, so it leads back to the same page).
+- `BookClaimService`: `checkDownload($token)` (checks without counting; returns id, book, expires, downloads left); `useDownload()` = check + count. New constant **`EMAIL_LINKS = false`**: set it to `true` to email the link again once email to outside addresses works (after the AWS move).
+- Wording: book page "…and download it straight away"; form button "Get my digital edition"; the email field "so we can help you if anything goes wrong".
+- Tested locally (curl): page 200 with both buttons, date, downloads left (9 → 8 after a PDF download); a bad code → /books.
+
+**Upload for this change (FileZilla):** `src/services/BookClaimService.php`, `src/controllers/BooksController.php`, `views/bookDownload.php` (new), `views/book.php`, `views/bookClaim.php`, then **`routes/web.php` last**, then delete `storage/cache/routes.php` on the server.

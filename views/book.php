@@ -71,7 +71,7 @@
                   <h2>Bought the printed book?</h2>
                   <p style="max-width:640px; margin-left:auto; margin-right:auto;">
                       Your copy comes with the digital edition (PDF and EPUB) free of charge.
-                      Answer one quick question from the book, and we will email you the download links.
+                      Answer one quick question from the book, and download it straight away.
                   </p>
                   <a href="<?= $base ?>books/<?= htmlspecialchars($slug) ?>/claim" class="nlm-btn nlm-btn-red"
                      style="font-size:1.25rem; padding:1rem 2.4rem;">Get your free digital edition</a>
