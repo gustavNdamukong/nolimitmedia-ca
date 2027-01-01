@@ -33,7 +33,7 @@
                   'Written to read easily, it gives you what professionals take years to gather: not just one language\'s features, but the fundamentals of
   programming itself. All you need is basic HTML and CSS. These skills are in high demand: in web development, they\'ll feel like superpowers.',
               ],
-              'amazonUrl' => '',          // filled in on launch day, when Amazon gives us the link
+              'amazonUrl' => 'https://www.amazon.com/dp/1065928904',  // paperback (live 01/01/2027); switch to amazon.ca once it shows there
               'questions' => JsbpQuestions::class,
               'files'     => [            // the digital edition, kept in a private folder (step 7)
                   'pdf'  => 'TheJavaScriptBlueprint.pdf',
